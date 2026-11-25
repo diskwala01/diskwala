@@ -472,7 +472,25 @@ def increment_view(request, short_code):
         ip = get_client_ip(request)
 
         # =========================
-        # ALWAYS COUNT VIEW
+        # DUPLICATE GUARD (same IP + same file, 60 sec ke andar)
+        # Double tap / retry / duplicate request par view dobara count nahi hoga.
+        # Real re-watch (60 sec baad) phir bhi count hoga.
+        # =========================
+        from datetime import timedelta
+        recently_counted = FileView.objects.filter(
+            file=file_obj,
+            ip_address=ip,
+            viewed_at__gte=timezone.now() - timedelta(seconds=60)
+        ).exists()
+
+        if recently_counted:
+            return Response(
+                FileSerializer(file_obj, context={'request': request}).data,
+                status=200
+            )
+
+        # =========================
+        # COUNT VIEW
         # =========================
         file_obj.views += 1
         file_obj.unique_views += 1   # optional but useful for stats
