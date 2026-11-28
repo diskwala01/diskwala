@@ -312,14 +312,18 @@ def public_file_view(request, short_code):
     download_requested = request.query_params.get('download', 'false').lower() == 'true'
     is_download_action = (file_obj.file_type != 'video') or download_requested
 
+    # Flutter app sirf file info fetch karte waqt ?track=false bhejta hai
+    # (deep link, More Files, open file) -> isse view/download count nahi hoga.
+    do_track = request.query_params.get('track', 'true').lower() != 'false'
+
     view_incremented = False
     download_incremented = False
 
     # ====================
     # VIEW COUNT — अब VIDEO के लिए बिल्कुल नहीं बढ़ेगा
     # ====================
-    if file_obj.file_type == 'video':
-        # Video के लिए views और unique_views पर कोई बदलाव नहीं
+    if file_obj.file_type == 'video' or not do_track:
+        # Video ke liye ya track=false par views/unique_views mein koi badlav nahi
         pass
     else:
         # Non-video files के लिए views बढ़ाना (जैसा पहले था)
@@ -336,8 +340,7 @@ def public_file_view(request, short_code):
     # ====================
     # DOWNLOAD COUNT (Non-video या video with ?download=true)
     # ====================
-    if is_download_action:
-        file_obj.downloads += 1
+    if is_download_action and do_track:
         today = timezone.now().date()
         already_downloaded_today = FileDownload.objects.filter(
             file=file_obj,
@@ -345,14 +348,17 @@ def public_file_view(request, short_code):
             downloaded_at__date=today
         ).exists()
 
+        # Same IP se same din mein ek hi download count hoga
+        # (pehle har GET par downloads += 1 ho jaata tha)
         if not already_downloaded_today:
+            file_obj.downloads += 1
             file_obj.unique_downloads += 1
             FileDownload.objects.create(
                 file=file_obj,
                 ip_address=ip,
                 user_agent=request.META.get('HTTP_USER_AGENT', '')[:500]
             )
-        download_incremented = True
+            download_incremented = True
 
     # ====================
     # EARNINGS CALCULATION — video के लिए views से earning नहीं आएगी
